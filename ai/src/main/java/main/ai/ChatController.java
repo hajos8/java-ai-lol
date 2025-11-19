@@ -12,12 +12,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 
 import com.google.gson.Gson;
 
 public class ChatController {
     public static boolean isRunningTest = false;
     public static String testInput = "";
+    public static ArrayList<String[]> messageHistory = new ArrayList<>();
 
     @FXML TextArea textinput;
     @FXML TextArea textoutput;
@@ -30,20 +32,36 @@ public class ChatController {
         Gson gson = new Gson();
         String input = isRunningTest ? testInput : textinput.getText();
 
-        String jsonInput = gson.toJson(input);
+        messageHistory.add(new String[]{"user", input});
+
+        String historyTemplate = """
+                {
+                    "role": "who",
+                    "content": "message"
+                }
+                """;
+
+        StringBuilder historyBuilder = new StringBuilder();
+
+        for(int i = 0; i < messageHistory.size(); i++){
+            String role = messageHistory.get(i)[0];
+            String content = messageHistory.get(i)[1];
+
+             historyBuilder.append(historyTemplate.replace("who", role).replace("message", content));
+
+            if(i + 1 != messageHistory.size())historyBuilder.append(",");
+        }
 
         String inputTemplate = """
                 {
-                    "messages":[
-                        {
-                            "role": "user",
-                            "content":""" + jsonInput + """
-                        }
+                    "messages":[""" + historyBuilder.toString() + """
                     ],
                     "model": "llama-3.3-70b-versatile"
                 }
               """;
 
+
+        System.out.println(inputTemplate);
 
         var request = HttpRequest.newBuilder(
                 URI.create("https://api.groq.com/openai/v1/chat/completions"))
@@ -79,10 +97,16 @@ public class ChatController {
                 JsonObject message = choice.getAsJsonObject("message");
 
                 //get content
-                content += message.get("content").getAsString() + "\n";
+                content += message.get("content").getAsString();
             }
 
             if(!isRunningTest) textoutput.setText(content.trim());
+
+            messageHistory.add(new String[]{"system", content.trim()});
+
+            for(String[] msg : messageHistory) {
+                System.out.println(msg[0] + ": " + msg[1]);
+            }
 
         }
         catch(Exception e){
